@@ -15,17 +15,32 @@ const TOOLS = [
   { id: "git", label: "Git (+ Git Bash on Windows)", need: "required", bins: ["git"], win: "Git.Git", mac: "git", apt: "git", why: "scripts run in bash; Claude Code installs plugins with git" },
   { id: "python", label: "Python 3", need: "required", bins: WIN ? ["python"] : ["python3"], win: "Python.Python.3.12", mac: "python@3.12", apt: "python3 python3-pip", why: "hooks, guard, report validator, CortexWeave" },
   { id: "jq", label: "jq", need: "required", bins: ["jq"], win: "jqlang.jq", mac: "jq", apt: "jq", why: "scanner scripts parse JSON" },
-  { id: "terraform", label: "Terraform", need: "recommended", bins: ["terraform"], win: "Hashicorp.Terraform", mac: "hashicorp/tap/terraform", why: "fmt/validate for terraform-engineer" },
+  { id: "terraform", label: "Terraform", need: "recommended", bins: ["terraform"], win: "Hashicorp.Terraform", mac: "hashicorp/tap/terraform", why: "fmt/validate for terraform-expert" },
   { id: "tflint", label: "tflint", need: "recommended", bins: ["tflint"], win: "TerraformLinters.tflint", mac: "tflint", why: "Terraform lint rules" },
   { id: "trivy", label: "Trivy", need: "recommended", bins: ["trivy"], win: "AquaSecurity.Trivy", mac: "trivy", why: "IaC + image security scans" },
-  { id: "hadolint", label: "hadolint", need: "recommended", bins: ["hadolint"], win: "hadolint.hadolint", mac: "hadolint", why: "Dockerfile lint for docker-engineer" },
-  { id: "kubectl", label: "kubectl", need: "recommended", bins: ["kubectl"], win: "Kubernetes.kubectl", mac: "kubectl", why: "cluster triage for k8s-troubleshooter" },
+  { id: "hadolint", label: "hadolint", need: "recommended", bins: ["hadolint"], win: "hadolint.hadolint", mac: "hadolint", why: "Dockerfile lint for docker-expert" },
+  { id: "kubectl", label: "kubectl", need: "recommended", bins: ["kubectl"], win: "Kubernetes.kubectl", mac: "kubectl", why: "cluster triage for kubernetes-expert" },
   { id: "az", label: "Azure CLI", need: "recommended", bins: ["az"], win: "Microsoft.AzureCLI", mac: "azure-cli", why: "Azure lookups + FinOps" },
   { id: "docker", label: "Docker", need: "optional", bins: ["docker"], win: "Docker.DockerDesktop", mac: "--cask docker", apt: "docker.io", why: "Docker verify loop, Terraform MCP" },
   { id: "infracost", label: "Infracost", need: "optional", bins: ["infracost"], win: "Infracost.Infracost", mac: "infracost", why: "Terraform cost diffs" },
 ];
 
-let out, status, mcpChanged;
+let out, status, mcpChanged, licenseItem, license, currentTier = "free";
+
+// Commands that run Pro scanners: in the Marketplace build a Free user gets an upgrade prompt instead.
+const PRO_COMMANDS = new Set(["devopsAgents.k8sManifests", "devopsAgents.k8sTriage", "devopsAgents.dockerAudit", "devopsAgents.dockerVerify",
+  "devopsAgents.finopsScan", "devopsAgents.tfCost", "devopsAgents.price"]);
+const tier = () => currentTier;
+/** Register only what this edition contributes (the community build ships fewer commands). */
+function contributes(ctx, id) {
+  const cmds = ctx.extension && ctx.extension.packageJSON && ctx.extension.packageJSON.contributes && ctx.extension.packageJSON.contributes.commands;
+  return !cmds || cmds.some((c) => c.command === id);
+}
+async function upsell(id) {
+  const pick = await vscode.window.showInformationMessage(`"${id.split(".").pop()}" is part of InfraCortex Pro. Start the free 14-day trial or buy Pro to use it.`, "Start trial", "Buy Pro", "Enter key");
+  const map = { "Start trial": "infracortex.startTrial", "Buy Pro": "infracortex.buyPro", "Enter key": "infracortex.activateLicense" };
+  if (pick) await vscode.commands.executeCommand(map[pick]);
+}
 
 function cfg(k, d) { return vscode.workspace.getConfiguration("devopsAgents").get(k, d); }
 
@@ -166,7 +181,7 @@ async function cmdEnableClaude() {
     if (/infracortex@/i.test(list.text)) {
       await runClaude(bin, ["plugin", "marketplace", "update", MARKETPLACE.name]);
       const up = await runClaude(bin, ["plugin", "update", MARKETPLACE.plugin]);
-      vscode.window.showInformationMessage(`InfraCortex is enabled in Claude Code${up.ok ? " and up to date" : ""}. Restart the Claude Code panel, then try /infracortex:terraform-expert or /infracortex:team.`);
+      vscode.window.showInformationMessage(`InfraCortex is enabled in Claude Code${up.ok ? " and up to date" : ""}. Restart the Claude Code panel, then try /infracortex:terraform-expert review ./infra.`);
       return true;
     }
     const mk = await runClaude(bin, ["plugin", "marketplace", "list"]);
@@ -176,7 +191,7 @@ async function cmdEnableClaude() {
     }
     const inst = await runClaude(bin, ["plugin", "install", MARKETPLACE.plugin, "--scope", "user"]);
     if (!inst.ok) { vscode.window.showErrorMessage("InfraCortex: plugin install failed. See Output → InfraCortex."); return false; }
-    vscode.window.showInformationMessage("InfraCortex is enabled in Claude Code. Restart the Claude Code panel, then try /infracortex:terraform-expert or /infracortex:team.");
+    vscode.window.showInformationMessage("InfraCortex is enabled in Claude Code. Restart the Claude Code panel, then try /infracortex:terraform-expert review ./infra.");
     return true;
   });
 }
@@ -216,7 +231,7 @@ function registerMcp(ctx) {
       const env = { ELECTRON_RUN_AS_NODE: "1", INFRACORTEX_ROOT: ctx.extensionPath, DEVOPS_CLIENT: "Copilot (VS Code)",
         DEVOPS_WORKSPACE: folder ? folder.uri.fsPath : os.homedir(), DEVOPS_CURRENCY: vscode.workspace.getConfiguration("devopsAgents").get("currency", "INR"),
         DEVOPS_PYTHON: vscode.workspace.getConfiguration("devopsAgents").get("pythonPath", "") || (WIN ? "python" : "python3"),
-        PATH: freshPath() };
+        PATH: freshPath(), INFRACORTEX_TIER: currentTier };   // Pro-only tools are registered only for pro/trial/owner
       const bash = WIN ? gitBash() : "bash";
       if (bash) env.DEVOPS_BASH = bash;
       return [new vscode.McpStdioServerDefinition("InfraCortex", process.execPath, [path.join(ctx.extensionPath, "mcp", "server", "index.js")], env, ctx.extension ? ctx.extension.packageJSON.version : undefined)];
@@ -267,6 +282,84 @@ async function offerCleanup(ctx) {
   }
 }
 
+// ---------------------------------------------------------------- licensing: Free core + Pro (Razorpay-backed license service)
+const PRO_FEATURES = "all five experts in Copilot (Kubernetes, Docker, FinOps, DevOps + Terraform), CortexWeave skill memory, the live HUD and full deploy pipelines";
+
+async function applyTier() {
+  const s = await license.status();
+  const changed = s.tier !== currentTier;
+  currentTier = s.tier;
+  await vscode.commands.executeCommand("setContext", "infracortex.pro", s.tier !== "free");
+  if (licenseItem) {
+    licenseItem.text = s.tier === "pro" ? "$(verified-filled) InfraCortex Pro" : s.tier === "trial" ? `$(clock) Pro trial · ${s.trialDaysLeft}d` : "$(star-empty) InfraCortex Free";
+    licenseItem.tooltip = s.tier === "pro" ? `Pro license active${s.renewsAt ? " · valid until " + String(s.renewsAt).slice(0, 10) : ""}` :
+      s.tier === "trial" ? `Pro trial: ${s.trialDaysLeft} day(s) left — click to buy or enter a key` : `Free: Terraform Expert, scanners, guard, diagrams.
+Pro adds ${PRO_FEATURES}. Click to upgrade.`;
+    licenseItem.show();
+  }
+  if (changed && mcpChanged) mcpChanged.fire();   // Copilot re-reads the MCP server with the new tier
+  if (s.problem) out.appendLine(`InfraCortex license: ${s.problem}`);
+  return s;
+}
+
+// Editions (set by extensions/build.sh in the packaged package.json → "infracortexEdition"):
+//   pro (default, the Marketplace build) · owner (the maintainer's private build: everything unlocked, no license calls,
+//   never published) · community (the open-source build: Terraform only, no licensing UI).
+function edition(ctx) { return (ctx.extension && ctx.extension.packageJSON && ctx.extension.packageJSON.infracortexEdition) || "pro"; }
+
+function setupLicensing(ctx, reg) {
+  const ed = edition(ctx);
+  if (ed !== "pro") {
+    currentTier = ed === "owner" ? "owner" : "free";
+    vscode.commands.executeCommand("setContext", "infracortex.pro", ed === "owner").then(undefined, () => {});
+    out.appendLine(`InfraCortex ${ed} edition${ed === "owner" ? " — all experts unlocked (personal build, do not distribute)" : ""}`);
+    return;
+  }
+  const { License } = require("./license");   // pro edition only (not shipped in the community build)
+  const cfg = vscode.workspace.getConfiguration("devopsAgents");
+  license = new License({ secrets: ctx.secrets, state: ctx.globalState, server: cfg.get("licenseServer", ""),
+                          instanceName: `${os.hostname()} · VS Code` });
+  licenseItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49);
+  licenseItem.command = "infracortex.licenseStatus";
+  ctx.subscriptions.push(licenseItem);
+  reg("infracortex.licenseStatus", async () => {
+    const s = await applyTier();
+    const actions = s.tier === "pro" ? ["Deactivate on this machine"] : ["Buy Pro", "Enter license key", ...(s.tier === "free" && !s.trialUsed ? ["Start 14-day trial"] : [])];
+    const msg = s.tier === "pro" ? "InfraCortex Pro is active." : s.tier === "trial" ? `InfraCortex Pro trial: ${s.trialDaysLeft} day(s) left.` : `You're on InfraCortex Free. Pro adds ${PRO_FEATURES}.`;
+    const pick = await vscode.window.showInformationMessage(msg, ...actions);
+    const map = { "Buy Pro": "infracortex.buyPro", "Enter license key": "infracortex.activateLicense", "Start 14-day trial": "infracortex.startTrial", "Deactivate on this machine": "infracortex.deactivateLicense" };
+    if (pick) await vscode.commands.executeCommand(map[pick]);
+  });
+  reg("infracortex.buyPro", async () => {
+    const url = vscode.workspace.getConfiguration("devopsAgents").get("buyProUrl", "") || "https://github.com/nandkishor986/infracortex#pricing";
+    await vscode.env.openExternal(vscode.Uri.parse(url));
+  });
+  reg("infracortex.activateLicense", async () => {
+    const key = await vscode.window.showInputBox({ title: "InfraCortex Pro", prompt: "Paste your license key (from the purchase confirmation)", password: true, ignoreFocusOut: true });
+    if (!key) return;
+    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "InfraCortex: activating Pro…" }, () => license.activate(key));
+    await applyTier();
+    vscode.window.showInformationMessage("InfraCortex Pro is active — all experts are now in the Copilot agent picker.");
+  });
+  reg("infracortex.startTrial", async () => {
+    const days = await license.startTrial();
+    await applyTier();
+    vscode.window.showInformationMessage(`InfraCortex Pro trial started: ${days} days. All five experts are now available.`);
+  });
+  reg("infracortex.deactivateLicense", async () => {
+    const ok = await vscode.window.showWarningMessage("Deactivate InfraCortex Pro on this machine? You can activate it again (or on another machine) with the same key.", { modal: true }, "Deactivate");
+    if (ok !== "Deactivate") return;
+    await license.deactivate();
+    await applyTier();
+  });
+  applyTier().catch((e) => out.appendLine(`InfraCortex license: ${e.message}`));
+  const refresh = async () => { try { const r = await license.refresh(); if (r.refreshed || r.revoked) await applyTier(); } catch { /* offline */ } };
+  const t1 = setTimeout(refresh, 5000), t2 = setInterval(refresh, 6 * 3600 * 1000);
+  if (t1.unref) t1.unref();
+  if (t2.unref) t2.unref();
+  ctx.subscriptions.push({ dispose: () => clearInterval(t2) });
+}
+
 // ---------------------------------------------------------------- activation
 function activate(ctx, channel) {
   out = channel;
@@ -278,7 +371,7 @@ function activate(ctx, channel) {
   status.text = "$(hubot) InfraCortex";
   status.show();
   ctx.subscriptions.push(status);
-  const reg = (id, fn) => ctx.subscriptions.push(vscode.commands.registerCommand(id, async (...a) => {
+  const reg = (id, fn) => contributes(ctx, id) && ctx.subscriptions.push(vscode.commands.registerCommand(id, async (...a) => {
     try { return await fn(...a); } catch (e) { vscode.window.showErrorMessage(`InfraCortex: ${e.message}`); }
   }));
   reg("infracortex.checkPrereqs", cmdCheck);
@@ -286,9 +379,10 @@ function activate(ctx, channel) {
   reg("infracortex.enableClaude", cmdEnableClaude);
   reg("infracortex.openCopilotAgent", async () => {
     await vscode.commands.executeCommand("workbench.action.chat.open", { mode: "agent" }).then(undefined, () => vscode.commands.executeCommand("workbench.action.chat.open"));
-    vscode.window.showInformationMessage("In Copilot Chat, pick terraform-engineer, k8s-troubleshooter, docker-engineer, finops-analyst or cortex from the agent dropdown.");
+    vscode.window.showInformationMessage("In Copilot Chat, pick terraform-expert, kubernetes-expert, docker-expert, finops-expert or devops-expert from the agent dropdown.");
   });
   reg("infracortex.getStarted", () => vscode.commands.executeCommand("workbench.action.openWalkthrough", `${ctx.extension ? ctx.extension.id : "upinclouds.infracortex"}#infracortex.setup`, false));
+  setupLicensing(ctx, reg);
   // background: status bar check + first-run walkthrough + cleanup offer (never blocks activation)
   const t = setTimeout(async () => {
     try { updateStatus(checkTools()); } catch { /* ignore */ }
@@ -301,4 +395,4 @@ function activate(ctx, channel) {
   if (t.unref) t.unref();
 }
 
-module.exports = { activate, TOOLS, installCommand, which, legacyItems, fixBundledPaths, PLACEHOLDER };
+module.exports = { edition, contributes, tier, upsell, PRO_COMMANDS, activate, TOOLS, installCommand, which, legacyItems, fixBundledPaths, PLACEHOLDER };

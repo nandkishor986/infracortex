@@ -1,8 +1,8 @@
 {
   "name": "infracortex",
   "displayName": "InfraCortex (upinclouds)",
-  "version": "3.1.0",
-  "description": "Token-lean Terraform (Azure-first), Kubernetes, Docker and FinOps subagents with persistent memory, official MCP servers, a typed report contract and a destructive-command guard.",
+  "version": "3.4.0",
+  "description": "Token-lean Terraform (Azure-first), Terraform (Pro adds Kubernetes, Docker and FinOps) subagents with persistent memory, official MCP servers, a typed report contract and a destructive-command guard.",
   "author": {
     "name": "Nandu",
     "url": "https://github.com/nandkishor986"
