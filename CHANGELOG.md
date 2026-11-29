@@ -11,7 +11,13 @@ All notable changes are listed here. Versions follow `.claude-plugin/plugin.json
   - **Pro** (VS Code Marketplace): Terraform free; the Kubernetes, Docker, FinOps and DevOps Experts, CortexWeave, the HUD and the Pro scanners need a license or the 14-day trial.
   - **Owner** (maintainer only): everything unlocked, never published.
 - Licensing in the extension: Ed25519-signed tokens verified offline, a 7-day offline grace period, a daily refresh, a 14-day trial, and a license key kept in VS Code secret storage. New commands: Buy Pro, Enter License Key, Start Trial, Deactivate, Status. Pro agents and skills are hidden for Free users (`when: infracortex.pro`), and the MCP server registers Pro tools only for pro, trial or owner.
-- `license-service/`: Azure Functions + Table Storage + Key Vault service for Paddle. It verifies webhook signatures, handles each event once and keeps the newest state, issues keys, and serves activate/refresh/deactivate, claim, buy and thanks endpoints. Terraform in `license-service/infra`. An end-to-end test runs the real extension client against it.
+- `license-service/`: Azure Functions + Table Storage + Key Vault service for **Razorpay** (INR):
+  - one-time monthly and yearly passes; renewals extend the same key;
+  - verifies the Checkout signature, verifies webhook signatures, and handles each event once;
+  - refunds remove a pass;
+  - serves order, confirm, claim, activate, refresh, deactivate and a buy page.
+
+  Terraform is in `license-service/infra`. An end-to-end test runs the real extension client against it.
 - `release-pro.yml`: tag → tests → Pro build with the embedded public key → Marketplace + Open VSX. It refuses to publish anything that isn't the Pro build.
 - `LICENSE-PRO.md` (EULA template), `PRIVACY.md`, `docs/PUBLISHING-PRO.md`.
 ### Changed

@@ -282,7 +282,7 @@ async function offerCleanup(ctx) {
   }
 }
 
-// ---------------------------------------------------------------- licensing: Free core + Pro (Paddle-backed license service)
+// ---------------------------------------------------------------- licensing: Free core + Pro (Razorpay-backed license service)
 const PRO_FEATURES = "all five experts in Copilot (Kubernetes, Docker, FinOps, DevOps + Terraform), CortexWeave skill memory, the live HUD and full deploy pipelines";
 
 async function applyTier() {
@@ -292,7 +292,7 @@ async function applyTier() {
   await vscode.commands.executeCommand("setContext", "infracortex.pro", s.tier !== "free");
   if (licenseItem) {
     licenseItem.text = s.tier === "pro" ? "$(verified-filled) InfraCortex Pro" : s.tier === "trial" ? `$(clock) Pro trial · ${s.trialDaysLeft}d` : "$(star-empty) InfraCortex Free";
-    licenseItem.tooltip = s.tier === "pro" ? `Pro license active${s.renewsAt ? " · renews " + String(s.renewsAt).slice(0, 10) : ""}` :
+    licenseItem.tooltip = s.tier === "pro" ? `Pro license active${s.renewsAt ? " · valid until " + String(s.renewsAt).slice(0, 10) : ""}` :
       s.tier === "trial" ? `Pro trial: ${s.trialDaysLeft} day(s) left — click to buy or enter a key` : `Free: Terraform Expert, scanners, guard, diagrams.
 Pro adds ${PRO_FEATURES}. Click to upgrade.`;
     licenseItem.show();

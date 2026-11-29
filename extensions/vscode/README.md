@@ -14,7 +14,7 @@
 | **DevOps Expert**: everything combined, end-to-end deploys | | ✔ |
 | Kubernetes/Docker/FinOps scanners, price lookups, CortexWeave memory, live HUD | | ✔ |
 
-Run **InfraCortex: Start 14-day Pro Trial** (no card needed), or **InfraCortex: Buy Pro**, then **Enter Pro License Key**. Payments, tax and invoices are handled by Paddle.com. Pro keeps working offline for 7 days between license checks. **Enable in Claude Code** installs the open-source Community plugin (Terraform Expert).
+Run **InfraCortex: Start 14-day Pro Trial** (no card needed), or **InfraCortex: Buy Pro**, then **Enter Pro License Key**. Pay once in INR with Razorpay (UPI, cards, netbanking, wallets) for a monthly or yearly pass; nothing renews automatically. Pro keeps working offline for 7 days between license checks. **Enable in Claude Code** installs the open-source Community plugin (Terraform Expert).
 
 ## What you get after installing (Pro)
 
