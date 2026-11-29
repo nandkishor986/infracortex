@@ -8,7 +8,8 @@ const stub = {
   window: { createOutputChannel: () => ({ appendLine() {}, show() {}, dispose() {} }), registerTreeDataProvider: () => ({ dispose() {} }),
             showInformationMessage: async () => {}, showErrorMessage: async () => {}, showWarningMessage: async () => {},
             createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }), createTerminal: () => ({ show() {}, sendText() {} }),
-            withProgress: async (_o, fn) => fn() },
+            withProgress: async (_o, fn) => fn(), showInputBox: async () => undefined },
+  env: { openExternal: async () => true },
   languages: { createDiagnosticCollection: () => ({ set() {}, clear() {}, dispose() {} }) },
   commands: { registerCommand: (id) => { registered.push(id); return { dispose() {} }; }, executeCommand: async () => {} },
   workspace: { getConfiguration: () => ({ get: (_k, d) => d }), workspaceFolders: [{ uri: { fsPath: process.cwd() } }],
@@ -24,7 +25,9 @@ const orig = Module._load; Module._load = function (req, ...a) { return req === 
 const ext = require("../src/extension");
 const extRoot = fs.existsSync(path.resolve(__dirname, "../contracts")) ? path.resolve(__dirname, "..") : path.resolve(__dirname, "../../..");
 const state = new Map(); const subs = [];
-ext.activate({ extensionPath: extRoot, subscriptions: subs, globalState: { get: (k) => state.get(k), update: async (k, v) => state.set(k, v) },
+const secrets = new Map();
+ext.activate({ extensionPath: extRoot, subscriptions: subs, secrets: { get: async (k) => secrets.get(k), store: async (k, v) => secrets.set(k, v), delete: async (k) => secrets.delete(k) },
+               globalState: { get: (k) => state.get(k), update: async (k, v) => state.set(k, v) },
                extension: { id: "upinclouds.infracortex", packageJSON: require("../package.json") } });
 const pkg = require("../package.json");
 const contributed = pkg.contributes.commands.map((c) => c.command).sort();
@@ -42,5 +45,10 @@ assert.strictEqual(mcp[0].id, pkg.contributes.mcpServerDefinitionProviders[0].id
   assert.strictEqual(def.env.ELECTRON_RUN_AS_NODE, "1");
   assert.strictEqual(def.env.INFRACORTEX_ROOT, extRoot);
   assert.ok(def.args[0].endsWith(path.join("mcp", "server", "index.js")));
+  const ed = pkg.infracortexEdition || "pro";
+  assert.strictEqual(def.env.INFRACORTEX_TIER, ed === "owner" ? "owner" : "free", "fresh install: owner build unlocked, others start Free");
+  const { edition } = require("../src/setup");
+  assert.strictEqual(edition({ extension: { packageJSON: { infracortexEdition: "owner" } } }), "owner");
+  assert.strictEqual(edition({}), "pro");
   console.log(`activate OK: ${registered.length} commands, MCP provider '${mcp[0].id}', ${subs.length} disposables`);
 })().catch((e) => { console.error(e); process.exit(1); });

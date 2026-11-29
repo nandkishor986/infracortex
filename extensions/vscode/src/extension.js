@@ -83,9 +83,14 @@ function activate(ctx) {
   out = vscode.window.createOutputChannel("InfraCortex");
   diags = vscode.languages.createDiagnosticCollection("infracortex");
   rules = loadRuleSeverities(path.join(root(ctx), "contracts", "RULES.md"));
-  require("./setup").activate(ctx, out);   // one-click layer: Copilot agents/skills, MCP server, prerequisites, Claude Code
-  const reg = (id, fn) => ctx.subscriptions.push(vscode.commands.registerCommand(id, async (...a) => {
-    try { await fn(...a); } catch (e) { vscode.window.showErrorMessage(`InfraCortex: ${e.message}`); }
+  const setup = require("./setup");
+  setup.activate(ctx, out);   // one-click layer: Copilot agents/skills, MCP server, prerequisites, Claude Code, licensing
+  // Only what this edition's package.json contributes is registered; Pro commands ask Free users to upgrade.
+  const reg = (id, fn) => setup.contributes(ctx, id) && ctx.subscriptions.push(vscode.commands.registerCommand(id, async (...a) => {
+    try {
+      if (setup.PRO_COMMANDS.has(id) && setup.tier() === "free") return setup.upsell(id);
+      await fn(...a);
+    } catch (e) { vscode.window.showErrorMessage(`InfraCortex: ${e.message}`); }
   }));
 
   reg("devopsAgents.tfScan", async (uri) => {
@@ -169,7 +174,7 @@ function activate(ctx) {
   });
   reg("devopsAgents.clear", async () => diags.clear());
 
-  const tree = new ActionsTree();
+  const tree = new ActionsTree(); tree.ctx = ctx;
   ctx.subscriptions.push(out, diags, vscode.window.registerTreeDataProvider("devopsAgents.actions", tree));
 }
 
@@ -183,7 +188,7 @@ class ActionsTree {
       ["FinOps: waste scan (az login)", "devopsAgents.finopsScan", "graph"], ["FinOps: price lookup", "devopsAgents.price", "tag"],
       ["Diagram: spec from Terraform", "devopsAgents.diagramFromTf", "type-hierarchy"], ["Diagram: render spec", "devopsAgents.diagram", "file-media"],
       ["Check command safety", "devopsAgents.checkCommand", "lock"], ["Clear findings", "devopsAgents.clear", "clear-all"],
-    ].map(([label, command, icon]) => { const t = new vscode.TreeItem(label); t.command = { command, title: label }; t.iconPath = new vscode.ThemeIcon(icon); return t; });
+    ].filter(([, command]) => this.ctx ? require("./setup").contributes(this.ctx, command) : true).map(([label, command, icon]) => { const t = new vscode.TreeItem(label); t.command = { command, title: label }; t.iconPath = new vscode.ThemeIcon(icon); return t; });
   }
 }
 
