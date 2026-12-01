@@ -20,7 +20,7 @@ jobs:
         run: node extensions/vscode/test/parse.test.js && node extensions/vscode/test/activate.test.js && node extensions/vscode/test/setup.test.js
       - name: Build extensions (.mcpb + .vsix)
         run: bash extensions/build.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: extensions, path: dist/ }
       - name: Docker diagnose→fix→verify loop (real containers)
         run: BASE=busybox:1.37 bash tests/docker_fix_loop.sh
